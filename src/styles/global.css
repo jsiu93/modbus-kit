@@ -1,0 +1,110 @@
+/**
+ * [OUTPUT]: 工业工作台深色主题全局样式
+ * [POS]: styles 入口，CSS 变量 + Tailwind 指令
+ * [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
+ */
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* === 工业工作台主题 === */
+:root {
+  /* 背景层级：从深到浅 */
+  --bg-base: #0d1117;
+  --bg-surface: #161b22;
+  --bg-elevated: #1c2129;
+  --bg-hover: #252c35;
+  --bg-active: #2d353e;
+
+  /* 面板 */
+  --panel-bg: #161b22;
+  --panel-border: #30363d;
+  --panel-header: #1c2129;
+
+  /* 文字 */
+  --text-primary: #e6edf3;
+  --text-secondary: #8b949e;
+  --text-muted: #484f58;
+
+  /* 状态指示 */
+  --accent-green: #3fb950;
+  --accent-amber: #d29922;
+  --accent-red: #f85149;
+  --accent-blue: #58a6ff;
+
+  /* 数据网格 */
+  --grid-row-odd: #161b22;
+  --grid-row-even: #1a2029;
+  --grid-row-hover: #252c35;
+  --grid-header: #1c2129;
+  --grid-border: #21262d;
+
+  /* 滚动条 */
+  --scrollbar-thumb: #30363d;
+  --scrollbar-track: transparent;
+}
+
+/* === 基础重置 === */
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html, body, #root {
+  height: 100%;
+  width: 100%;
+  overflow: hidden;
+  background: var(--bg-base);
+  color: var(--text-primary);
+  font-family: "Inter", "SF Pro", system-ui, sans-serif;
+  font-size: 13px;
+  line-height: 1.4;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+/* === 自定义滚动条 === */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--scrollbar-track);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--scrollbar-thumb);
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #484f58;
+}
+
+/* === 面板通用样式 === */
+.panel {
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  border-radius: 4px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.panel-header {
+  background: var(--panel-header);
+  padding: 6px 12px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-secondary);
+  border-bottom: 1px solid var(--panel-border);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
