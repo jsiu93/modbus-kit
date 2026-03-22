@@ -5,4 +5,5 @@
  */
 
 pub mod manager;
+pub mod master_task;
 pub mod types;

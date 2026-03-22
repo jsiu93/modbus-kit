@@ -1,11 +1,13 @@
 /**
  * [INPUT]: 依赖 core/protocol, core/register 的类型定义
- * [OUTPUT]: 对外提供 SessionId, TransportType, SessionRole, SessionConfig, SessionStatus, SessionMeta
+ * [OUTPUT]: 对外提供 SessionId, TransportType, SessionRole, SessionConfig, SessionStatus, SessionMeta, MasterCommand, SessionHandle, PollDefinition
  * [POS]: session 模块的类型定义层，描述会话的所有维度
  * [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
  */
 
 use serde::{Deserialize, Serialize};
+use tokio::sync::mpsc;
+use tokio_util::sync::CancellationToken;
 
 use crate::core::register::{ByteOrder, DisplayFormat};
 
@@ -62,6 +64,12 @@ pub struct PollDefinition {
     pub start_address: u16,
     pub quantity: u16,
     pub interval_ms: u64,
+    #[serde(default = "default_true")]
+    pub enabled: bool,
+}
+
+fn default_true() -> bool {
+    true
 }
 
 /// 会话运行状态
@@ -93,4 +101,22 @@ pub struct CreateSessionRequest {
     pub name: String,
     pub role: SessionRole,
     pub config: SessionConfig,
+}
+
+/// MasterTask 的控制命令
+#[derive(Debug)]
+pub enum MasterCommand {
+    StartPolling(Vec<PollDefinition>),
+    StopPolling,
+    WriteSingleCoil { address: u16, value: bool },
+    WriteSingleRegister { address: u16, value: u16 },
+    WriteMultipleCoils { address: u16, values: Vec<bool> },
+    WriteMultipleRegisters { address: u16, values: Vec<u16> },
+    Disconnect,
+}
+
+/// MasterTask 的运行时 handle，存储在 SessionManager 中
+pub struct SessionHandle {
+    pub command_tx: mpsc::Sender<MasterCommand>,
+    pub cancel_token: CancellationToken,
 }

@@ -1,17 +1,19 @@
 /**
- * [INPUT]: 依赖 store/ui, store/sessions, lib/tauri-api
+ * [INPUT]: 依赖 store/ui, store/sessions, lib/tauri-api, features/session/ConfigPanel
  * [OUTPUT]: 对外提供 NewSessionDialog 组件
- * [POS]: features/session 的新建会话弹窗
+ * [POS]: features/session 的新建会话弹窗，嵌入 ConfigPanel 完整配置
  * [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
  */
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useUIStore } from "../../store/ui";
 import { useSessionStore } from "../../store/sessions";
 import { api } from "../../lib/tauri-api";
+import { ConfigPanel } from "./ConfigPanel";
 import type {
   SessionRole,
   TransportType,
+  SessionConfig,
   CreateSessionRequest,
 } from "../../types/session";
 
@@ -28,6 +30,7 @@ export function NewSessionDialog() {
   const addSession = useSessionStore((s) => s.addSession);
   const [selected, setSelected] = useState(0);
   const [name, setName] = useState("");
+  const configRef = useRef<SessionConfig | null>(null);
 
   if (!show) return null;
 
@@ -36,25 +39,12 @@ export function NewSessionDialog() {
   const handleCreate = async () => {
     const sessionName = name.trim() || `${preset.label} #${Date.now() % 10000}`;
 
-    const config: CreateSessionRequest["config"] =
+    // 使用 ConfigPanel 提供的配置，或回退到默认值
+    const config: SessionConfig = configRef.current ?? (
       preset.transport === "Tcp"
-        ? {
-            transport: "Tcp",
-            host: "127.0.0.1",
-            port: 502,
-            unit_id: 1,
-            timeout_ms: 1000,
-          }
-        : {
-            transport: "Rtu",
-            port_name: "/dev/cu.usbserial-110",
-            baud_rate: 9600,
-            data_bits: 8,
-            stop_bits: 1,
-            parity: "None",
-            unit_id: 1,
-            timeout_ms: 1000,
-          };
+        ? { transport: "Tcp", host: "127.0.0.1", port: 502, unit_id: 1, timeout_ms: 1000 }
+        : { transport: "Rtu", port_name: "/dev/cu.usbserial-110", baud_rate: 9600, data_bits: 8, stop_bits: 1, parity: "None", unit_id: 1, timeout_ms: 1000 }
+    );
 
     const request: CreateSessionRequest = {
       name: sessionName,
@@ -84,7 +74,7 @@ export function NewSessionDialog() {
       <div
         className="panel"
         onClick={(e) => e.stopPropagation()}
-        style={{ width: 400, padding: 0 }}
+        style={{ width: 440, padding: 0 }}
       >
         <div className="panel-header">新建会话</div>
         <div style={{ padding: 16, display: "flex", flexDirection: "column", gap: 12 }}>
@@ -131,6 +121,22 @@ export function NewSessionDialog() {
               outline: "none",
             }}
           />
+
+          {/* 连接配置 */}
+          <div style={{
+            padding: "10px 12px",
+            background: "var(--bg-primary)",
+            borderRadius: 4,
+            border: "1px solid var(--panel-border)",
+          }}>
+            <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 8, fontWeight: 600 }}>
+              连接配置
+            </div>
+            <ConfigPanel
+              transport={preset.transport}
+              onChange={(config) => { configRef.current = config; }}
+            />
+          </div>
 
           {/* 操作按钮 */}
           <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>

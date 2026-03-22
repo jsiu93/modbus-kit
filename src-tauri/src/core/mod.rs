@@ -5,6 +5,7 @@
  */
 
 pub mod error;
+pub mod format;
 pub mod frame;
 pub mod protocol;
 pub mod register;

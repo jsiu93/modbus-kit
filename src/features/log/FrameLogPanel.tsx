@@ -1,7 +1,7 @@
 /**
- * [INPUT]: 依赖 store/logs
+ * [INPUT]: 依赖 store/logs, store/sessions
  * [OUTPUT]: 对外提供 FrameLogPanel 组件
- * [POS]: features/log 的原始帧日志面板，底部面板核心内容
+ * [POS]: features/log 的原始帧日志面板，底部面板核心内容，支持暂停/恢复
  * [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
  */
 
@@ -12,33 +12,38 @@ import type { RawFrame } from "../../types/log";
 export function FrameLogPanel() {
   const activeId = useSessionStore((s) => s.activeSessionId);
   const entries = useLogStore((s) => s.entries);
+  const paused = useLogStore((s) => s.paused);
   const clear = useLogStore((s) => s.clear);
+  const togglePause = useLogStore((s) => s.togglePause);
 
   const frames: RawFrame[] = activeId
     ? entries.get(activeId) ?? []
     : [];
+
+  const isPaused = activeId ? paused.has(activeId) : false;
 
   return (
     <div className="panel" style={{ height: "100%", width: "100%" }}>
       <div className="panel-header">
         <span style={{ flex: 1 }}>
           报文日志 {frames.length > 0 && `(${frames.length})`}
+          {isPaused && <span style={{ color: "var(--accent-amber)", marginLeft: 6, fontSize: 10 }}>已暂停</span>}
         </span>
         {activeId && (
-          <button
-            onClick={() => clear(activeId)}
-            style={{
-              background: "none",
-              border: "1px solid var(--panel-border)",
-              color: "var(--text-secondary)",
-              borderRadius: 3,
-              padding: "1px 8px",
-              cursor: "pointer",
-              fontSize: 10,
-            }}
-          >
-            清除
-          </button>
+          <div style={{ display: "flex", gap: 4 }}>
+            <button
+              onClick={() => togglePause(activeId)}
+              style={headerBtnStyle}
+            >
+              {isPaused ? "恢复" : "暂停"}
+            </button>
+            <button
+              onClick={() => clear(activeId)}
+              style={headerBtnStyle}
+            >
+              清除
+            </button>
+          </div>
         )}
       </div>
       <div
@@ -105,3 +110,13 @@ export function FrameLogPanel() {
     </div>
   );
 }
+
+const headerBtnStyle: React.CSSProperties = {
+  background: "none",
+  border: "1px solid var(--panel-border)",
+  color: "var(--text-secondary)",
+  borderRadius: 3,
+  padding: "1px 8px",
+  cursor: "pointer",
+  fontSize: 10,
+};

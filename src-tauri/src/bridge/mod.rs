@@ -5,4 +5,5 @@
  */
 
 pub mod commands;
+pub mod emitter;
 pub mod state;

@@ -2,8 +2,8 @@
 Rust + Tauri 2 + React 19 + TypeScript 5 + Zustand 5 + Tailwind CSS 3
 
 <directory>
-src-tauri/ - Rust 后端 (4子模块: core, session, bridge, serial, project)
-src/ - React 前端 (6子模块: app, features, store, hooks, lib, types)
+src-tauri/ - Rust 后端 (6子模块: core, session, bridge, serial, transport, polling, project)
+src/ - React 前端 (7子模块: app, features, store, hooks, lib, types, styles)
 docs/ - 产品文档
 </directory>
 

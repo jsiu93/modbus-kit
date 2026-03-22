@@ -66,3 +66,11 @@ export interface SerialPortInfo {
   name: string;
   description: string;
 }
+
+export interface PollDefinition {
+  function_code: number;
+  start_address: number;
+  quantity: number;
+  interval_ms: number;
+  enabled: boolean;
+}

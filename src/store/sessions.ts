@@ -17,6 +17,7 @@ interface SessionStore {
   removeSession: (id: SessionId) => void;
   setActive: (id: SessionId | null) => void;
   updateStatus: (id: SessionId, status: SessionMeta["status"]) => void;
+  updateMeta: (meta: SessionMeta) => void;
 }
 
 export const useSessionStore = create<SessionStore>((set) => ({
@@ -50,6 +51,13 @@ export const useSessionStore = create<SessionStore>((set) => ({
       if (!session) return state;
       const next = new Map(state.sessions);
       next.set(id, { ...session, status });
+      return { sessions: next };
+    }),
+
+  updateMeta: (meta) =>
+    set((state) => {
+      const next = new Map(state.sessions);
+      next.set(meta.id, meta);
       return { sessions: next };
     }),
 }));
