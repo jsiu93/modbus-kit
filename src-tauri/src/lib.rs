@@ -50,6 +50,17 @@ pub fn run() {
             // 配置
             update_session_config,
             update_display_format,
+            // Slave 监听管理
+            start_slave,
+            stop_slave,
+            // Slave 寄存器操作
+            set_slave_register,
+            set_slave_registers,
+            set_slave_coil,
+            // 异常规则
+            set_exception_rule,
+            clear_exception_rules,
+            get_exception_rules,
         ])
         .run(tauri::generate_context!())
         .expect("启动 Tauri 应用失败");

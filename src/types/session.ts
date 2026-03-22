@@ -15,8 +15,23 @@ export type SessionStatus =
   | "Connecting"
   | "Connected"
   | "Polling"
+  | "Listening"
   | "Disconnected"
   | "Error";
+
+/// Slave 异常行为模拟
+export type ExceptionBehavior =
+  | "Normal"
+  | "IllegalFunction"
+  | "IllegalDataAddress"
+  | "IllegalDataValue"
+  | { Timeout: { ms: number } };
+
+export interface ExceptionRule {
+  area: import("./register").DataArea;
+  address: number;
+  behavior: ExceptionBehavior;
+}
 
 export type DisplayFormat =
   | "U16" | "I16" | "U32" | "I32"

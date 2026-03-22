@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖 bridge/state, session/types, session/master_task, core/register, transport, bridge/emitter
- * [OUTPUT]: 对外提供所有 #[tauri::command] 函数
+ * [INPUT]: 依赖 bridge/state, session/types, session/master_task, session/slave_task, core/register, transport, bridge/emitter
+ * [OUTPUT]: 对外提供所有 #[tauri::command] 函数（Master 16 条 + Slave 8 条 = 24 条）
  * [POS]: bridge 模块的命令层，前端 invoke 的唯一入口
  * [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
  */
@@ -10,8 +10,9 @@ use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
 use crate::bridge::state::AppState;
-use crate::core::register::{ByteOrder, DisplayFormat, RegisterBank};
+use crate::core::register::{ByteOrder, DataArea, DisplayFormat, RegisterBank};
 use crate::session::master_task::MasterTask;
+use crate::session::slave_task::SlaveTask;
 use crate::session::types::*;
 use crate::serial;
 use crate::transport;
@@ -247,4 +248,158 @@ async fn send_command(state: &AppState, session_id: &str, cmd: MasterCommand) ->
     tx.send(cmd)
         .await
         .map_err(|_| "MasterTask 已退出".to_string())
+}
+
+/// 通过 command channel 向 SlaveTask 发送命令
+async fn send_slave_command(state: &AppState, session_id: &str, cmd: SlaveCommand) -> Result<(), String> {
+    let tx = state
+        .session_manager
+        .get_slave_command_tx(session_id)
+        .ok_or_else(|| "Slave 未监听".to_string())?;
+    tx.send(cmd)
+        .await
+        .map_err(|_| "SlaveTask 已退出".to_string())
+}
+
+// ── Slave 监听管理 ──
+
+#[tauri::command]
+pub async fn start_slave(
+    state: State<'_, AppState>,
+    _app: AppHandle,
+    session_id: String,
+) -> Result<SessionMeta, String> {
+    let config = state
+        .session_manager
+        .get_config(&session_id)
+        .ok_or_else(|| format!("会话不存在: {session_id}"))?;
+
+    if state.session_manager.has_slave_handle(&session_id) {
+        return Err("Slave 已在监听".into());
+    }
+
+    let emitter = state.emitter_handle.clone();
+    let (cmd_tx, cmd_rx) = mpsc::channel(32);
+    let cancel = CancellationToken::new();
+
+    let (task, register_bank, exception_rules) = SlaveTask::new(
+        session_id.clone(),
+        config,
+        cmd_rx,
+        cancel.clone(),
+        emitter,
+    );
+
+    tokio::spawn(task.run());
+
+    // 推送初始寄存器快照，让前端立即显示
+    let initial_bank = register_bank.read().unwrap().clone();
+
+    let handle = SlaveHandle {
+        command_tx: cmd_tx,
+        cancel_token: cancel,
+        register_bank,
+        exception_rules,
+    };
+    state.session_manager.set_slave_handle(&session_id, handle);
+    state.session_manager.set_status(&session_id, SessionStatus::Listening);
+    state.emitter_handle.push_registers(&session_id, initial_bank);
+
+    state
+        .session_manager
+        .get_session(&session_id)
+        .ok_or_else(|| "会话状态异常".into())
+}
+
+#[tauri::command]
+pub async fn stop_slave(
+    state: State<'_, AppState>,
+    session_id: String,
+) -> Result<(), String> {
+    let handle = state
+        .session_manager
+        .take_slave_handle(&session_id)
+        .ok_or_else(|| "Slave 未在监听".to_string())?;
+
+    handle.cancel_token.cancel();
+    state.session_manager.set_status(&session_id, SessionStatus::Idle);
+    state.emitter_handle.push_status(&session_id, SessionStatus::Idle, None);
+    Ok(())
+}
+
+// ── Slave 寄存器操作 ──
+
+#[tauri::command]
+pub async fn set_slave_register(
+    state: State<'_, AppState>,
+    session_id: String,
+    area: DataArea,
+    address: u16,
+    value: u16,
+) -> Result<(), String> {
+    send_slave_command(&state, &session_id, SlaveCommand::SetRegister { area, address, value }).await
+}
+
+#[tauri::command]
+pub async fn set_slave_registers(
+    state: State<'_, AppState>,
+    session_id: String,
+    area: DataArea,
+    address: u16,
+    values: Vec<u16>,
+) -> Result<(), String> {
+    send_slave_command(&state, &session_id, SlaveCommand::SetRegisters { area, address, values }).await
+}
+
+#[tauri::command]
+pub async fn set_slave_coil(
+    state: State<'_, AppState>,
+    session_id: String,
+    area: DataArea,
+    address: u16,
+    value: bool,
+) -> Result<(), String> {
+    send_slave_command(&state, &session_id, SlaveCommand::SetCoil { area, address, value }).await
+}
+
+// ── 异常规则 ──
+
+#[tauri::command]
+pub async fn set_exception_rule(
+    state: State<'_, AppState>,
+    session_id: String,
+    area: DataArea,
+    address: u16,
+    behavior: ExceptionBehavior,
+) -> Result<(), String> {
+    send_slave_command(&state, &session_id, SlaveCommand::SetExceptionRule { area, address, behavior }).await
+}
+
+#[tauri::command]
+pub async fn clear_exception_rules(
+    state: State<'_, AppState>,
+    session_id: String,
+) -> Result<(), String> {
+    send_slave_command(&state, &session_id, SlaveCommand::ClearExceptionRules).await
+}
+
+#[tauri::command]
+pub fn get_exception_rules(
+    state: State<'_, AppState>,
+    session_id: String,
+) -> Result<Vec<ExceptionRule>, String> {
+    let rules_arc = state
+        .session_manager
+        .get_slave_exception_rules(&session_id)
+        .ok_or_else(|| "Slave 未在监听".to_string())?;
+
+    let rules = rules_arc.read().unwrap();
+    Ok(rules
+        .iter()
+        .map(|(&(area, address), behavior)| ExceptionRule {
+            area,
+            address,
+            behavior: behavior.clone(),
+        })
+        .collect())
 }

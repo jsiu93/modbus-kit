@@ -1,15 +1,15 @@
 /**
- * [INPUT]: 依赖 session/types 的 SessionId, SessionMeta, CreateSessionRequest, SessionHandle, SessionStatus
- * [INPUT]: 依赖 core/register 的 RegisterBank, DisplayFormat, ByteOrder
+ * [INPUT]: 依赖 session/types 的 SessionId, SessionMeta, CreateSessionRequest, SessionHandle, SlaveHandle, SessionStatus
+ * [INPUT]: 依赖 core/register 的 RegisterBank, DisplayFormat, ByteOrder, DataArea
  * [OUTPUT]: 对外提供 SessionManager
- * [POS]: session 模块的核心容器，管理所有会话的创建/查询/销毁/连接生命周期
+ * [POS]: session 模块的核心容器，管理所有会话的创建/查询/销毁/连接生命周期（Master + Slave）
  * [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
  */
 
 use std::collections::HashMap;
-use std::sync::RwLock;
+use std::sync::{Arc, RwLock};
 
-use crate::core::register::{ByteOrder, DisplayFormat, RegisterBank};
+use crate::core::register::{ByteOrder, DataArea, DisplayFormat, RegisterBank};
 use crate::session::types::*;
 
 /// 单个会话的内部状态
@@ -18,6 +18,7 @@ struct SessionInner {
     config: SessionConfig,
     register_bank: RegisterBank,
     handle: Option<SessionHandle>,
+    slave_handle: Option<SlaveHandle>,
 }
 
 /// 会话管理器 — 所有会话的容器
@@ -55,6 +56,7 @@ impl SessionManager {
             config: req.config,
             register_bank: RegisterBank::default(),
             handle: None,
+            slave_handle: None,
         };
 
         self.sessions.write().unwrap().insert(id, inner);
@@ -74,11 +76,14 @@ impl SessionManager {
         self.sessions.read().unwrap().get(id).map(|s| s.meta.clone())
     }
 
-    /// 删除会话（若有运行中的 MasterTask 则先取消）
+    /// 删除会话（若有运行中的 Master/Slave Task 则先取消）
     pub fn remove_session(&self, id: &str) -> bool {
         if let Some(inner) = self.sessions.write().unwrap().remove(id) {
             if let Some(handle) = inner.handle {
                 handle.cancel_token.cancel();
+            }
+            if let Some(slave) = inner.slave_handle {
+                slave.cancel_token.cancel();
             }
             true
         } else {
@@ -159,6 +164,56 @@ impl SessionManager {
             .unwrap()
             .get(id)
             .and_then(|s| s.handle.as_ref())
+            .map(|h| h.command_tx.clone())
+    }
+
+    // ── Slave Handle 管理 ──
+
+    pub fn set_slave_handle(&self, id: &str, handle: SlaveHandle) {
+        if let Some(inner) = self.sessions.write().unwrap().get_mut(id) {
+            inner.slave_handle = Some(handle);
+        }
+    }
+
+    pub fn take_slave_handle(&self, id: &str) -> Option<SlaveHandle> {
+        self.sessions.write().unwrap().get_mut(id).and_then(|inner| inner.slave_handle.take())
+    }
+
+    pub fn has_slave_handle(&self, id: &str) -> bool {
+        self.sessions
+            .read()
+            .unwrap()
+            .get(id)
+            .map_or(false, |s| s.slave_handle.is_some())
+    }
+
+    /// 获取 Slave 共享寄存器引用
+    pub fn get_slave_register_bank(&self, id: &str) -> Option<Arc<RwLock<RegisterBank>>> {
+        self.sessions
+            .read()
+            .unwrap()
+            .get(id)
+            .and_then(|s| s.slave_handle.as_ref())
+            .map(|h| h.register_bank.clone())
+    }
+
+    /// 获取 Slave 异常规则引用
+    pub fn get_slave_exception_rules(&self, id: &str) -> Option<Arc<RwLock<ExceptionRuleMap>>> {
+        self.sessions
+            .read()
+            .unwrap()
+            .get(id)
+            .and_then(|s| s.slave_handle.as_ref())
+            .map(|h| h.exception_rules.clone())
+    }
+
+    /// 获取 SlaveTask 命令发送器
+    pub fn get_slave_command_tx(&self, id: &str) -> Option<tokio::sync::mpsc::Sender<SlaveCommand>> {
+        self.sessions
+            .read()
+            .unwrap()
+            .get(id)
+            .and_then(|s| s.slave_handle.as_ref())
             .map(|h| h.command_tx.clone())
     }
 }

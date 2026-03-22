@@ -1,15 +1,19 @@
 /**
  * [INPUT]: 依赖 core/protocol, core/register 的类型定义
- * [OUTPUT]: 对外提供 SessionId, TransportType, SessionRole, SessionConfig, SessionStatus, SessionMeta, MasterCommand, SessionHandle, PollDefinition
- * [POS]: session 模块的类型定义层，描述会话的所有维度
+ * [OUTPUT]: 对外提供 SessionId, TransportType, SessionRole, SessionConfig, SessionStatus, SessionMeta,
+ *           MasterCommand, SessionHandle, SlaveCommand, SlaveHandle, ExceptionBehavior, ExceptionRule, PollDefinition
+ * [POS]: session 模块的类型定义层，描述会话的所有维度（Master + Slave）
  * [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
  */
+
+use std::collections::HashMap;
+use std::sync::{Arc, RwLock};
 
 use serde::{Deserialize, Serialize};
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
-use crate::core::register::{ByteOrder, DisplayFormat};
+use crate::core::register::{ByteOrder, DataArea, DisplayFormat, RegisterBank};
 
 /// 会话 ID（UUID 字符串）
 pub type SessionId = String;
@@ -79,6 +83,7 @@ pub enum SessionStatus {
     Connecting,
     Connected,
     Polling,
+    Listening,
     Disconnected,
     Error,
 }
@@ -119,4 +124,47 @@ pub enum MasterCommand {
 pub struct SessionHandle {
     pub command_tx: mpsc::Sender<MasterCommand>,
     pub cancel_token: CancellationToken,
+}
+
+// ── Slave 类型 ──
+
+/// 异常行为模拟
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub enum ExceptionBehavior {
+    Normal,
+    IllegalFunction,
+    IllegalDataAddress,
+    IllegalDataValue,
+    Timeout { ms: u64 },
+}
+
+/// 异常规则（序列化友好版本，用于前端展示）
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ExceptionRule {
+    pub area: DataArea,
+    pub address: u16,
+    pub behavior: ExceptionBehavior,
+}
+
+/// 异常规则键
+pub type ExceptionRuleMap = HashMap<(DataArea, u16), ExceptionBehavior>;
+
+/// SlaveTask 的控制命令
+#[derive(Debug)]
+pub enum SlaveCommand {
+    SetRegister { area: DataArea, address: u16, value: u16 },
+    SetCoil { area: DataArea, address: u16, value: bool },
+    SetRegisters { area: DataArea, address: u16, values: Vec<u16> },
+    SetCoils { area: DataArea, address: u16, values: Vec<bool> },
+    SetExceptionRule { area: DataArea, address: u16, behavior: ExceptionBehavior },
+    ClearExceptionRules,
+    Stop,
+}
+
+/// SlaveTask 的运行时 handle，共享寄存器和异常规则
+pub struct SlaveHandle {
+    pub command_tx: mpsc::Sender<SlaveCommand>,
+    pub cancel_token: CancellationToken,
+    pub register_bank: Arc<RwLock<RegisterBank>>,
+    pub exception_rules: Arc<RwLock<ExceptionRuleMap>>,
 }

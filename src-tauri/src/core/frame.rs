@@ -170,6 +170,100 @@ impl RawFrame {
             error_msg: Some(error.to_string()),
         }
     }
+
+    // ── Slave 视角帧（RX=收到Master请求，TX=发出响应） ──
+
+    /// Slave 收到 Master 读请求
+    pub fn new_slave_rx(session_id: &str, seq: u64, fc: u8, addr: u16, qty: u16) -> Self {
+        Self {
+            seq,
+            session_id: session_id.to_string(),
+            direction: FrameDirection::Rx,
+            timestamp: Utc::now(),
+            hex_data: format!("{:02X} {:04X} {:04X}", fc, addr, qty),
+            summary: Some(format!("FC{:02X} addr={} qty={}", fc, addr, qty)),
+            is_error: false,
+            error_msg: None,
+        }
+    }
+
+    /// Slave 收到 Master 写请求
+    pub fn new_slave_rx_write(session_id: &str, seq: u64, fc: u8, addr: u16, data_hex: &str) -> Self {
+        Self {
+            seq,
+            session_id: session_id.to_string(),
+            direction: FrameDirection::Rx,
+            timestamp: Utc::now(),
+            hex_data: format!("{:02X} {:04X} {}", fc, addr, data_hex),
+            summary: Some(format!("FC{:02X} addr={} write", fc, addr)),
+            is_error: false,
+            error_msg: None,
+        }
+    }
+
+    /// Slave 发出寄存器响应
+    pub fn new_slave_tx_registers(session_id: &str, seq: u64, fc: u8, values: &[u16]) -> Self {
+        let byte_count = values.len() * 2;
+        let data_hex: String = values.iter().map(|v| format!("{:04X}", v)).collect::<Vec<_>>().join(" ");
+        Self {
+            seq,
+            session_id: session_id.to_string(),
+            direction: FrameDirection::Tx,
+            timestamp: Utc::now(),
+            hex_data: format!("{:02X} {:02X} {}", fc, byte_count, data_hex),
+            summary: Some(format!("FC{:02X} {} registers", fc, values.len())),
+            is_error: false,
+            error_msg: None,
+        }
+    }
+
+    /// Slave 发出线圈响应
+    pub fn new_slave_tx_coils(session_id: &str, seq: u64, fc: u8, values: &[bool]) -> Self {
+        let byte_count = (values.len() + 7) / 8;
+        let mut bytes = vec![0u8; byte_count];
+        for (i, &v) in values.iter().enumerate() {
+            if v { bytes[i / 8] |= 1 << (i % 8); }
+        }
+        let data_hex: String = bytes.iter().map(|b| format!("{:02X}", b)).collect::<Vec<_>>().join(" ");
+        Self {
+            seq,
+            session_id: session_id.to_string(),
+            direction: FrameDirection::Tx,
+            timestamp: Utc::now(),
+            hex_data: format!("{:02X} {:02X} {}", fc, byte_count, data_hex),
+            summary: Some(format!("FC{:02X} {} coils", fc, values.len())),
+            is_error: false,
+            error_msg: None,
+        }
+    }
+
+    /// Slave 发出写确认
+    pub fn new_slave_tx_write_ack(session_id: &str, seq: u64, fc: u8, addr: u16) -> Self {
+        Self {
+            seq,
+            session_id: session_id.to_string(),
+            direction: FrameDirection::Tx,
+            timestamp: Utc::now(),
+            hex_data: format!("{:02X} {:04X} OK", fc, addr),
+            summary: Some(format!("FC{:02X} addr={} 写入确认", fc, addr)),
+            is_error: false,
+            error_msg: None,
+        }
+    }
+
+    /// Slave 发出异常响应
+    pub fn new_slave_tx_exception(session_id: &str, seq: u64, fc: u8, exception: &str) -> Self {
+        Self {
+            seq,
+            session_id: session_id.to_string(),
+            direction: FrameDirection::Tx,
+            timestamp: Utc::now(),
+            hex_data: format!("{:02X} EXCEPTION", fc | 0x80),
+            summary: Some(format!("FC{:02X} 异常: {}", fc, exception)),
+            is_error: true,
+            error_msg: Some(exception.to_string()),
+        }
+    }
 }
 
 #[cfg(test)]

@@ -20,7 +20,7 @@ serde_json = "1"
 uuid = { version = "1", features = ["v4", "serde"] }
 chrono = { version = "0.4", features = ["serde"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync"] }
-tokio-modbus = "0.14"
+tokio-modbus = { version = "0.14", features = ["tcp-server", "rtu-server"] }
 tokio-serial = "5"
 serialport = "4"
 tokio-util = { version = "0.7", features = ["rt"] }

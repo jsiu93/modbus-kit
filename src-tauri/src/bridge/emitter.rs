@@ -42,7 +42,7 @@ pub struct StatusChangePayload {
 
 // ── 内部消息 ──
 
-enum EmitterMsg {
+pub(crate) enum EmitterMsg {
     Frame(SessionId, RawFrame),
     Registers(SessionId, RegisterBank),
     Status(StatusChangePayload),
@@ -70,6 +70,12 @@ impl BatchEmitterHandle {
             status,
             error_msg,
         }));
+    }
+
+    /// 测试用构造器（不需要 AppHandle）
+    #[cfg(test)]
+    pub fn new_for_test(tx: mpsc::UnboundedSender<EmitterMsg>) -> Self {
+        Self { tx }
     }
 }
 

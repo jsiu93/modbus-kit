@@ -14,8 +14,10 @@ import type {
   PollDefinition,
   DisplayFormat,
   ByteOrder,
+  ExceptionBehavior,
+  ExceptionRule,
 } from "../types/session";
-import type { RegisterBank } from "../types/register";
+import type { RegisterBank, DataArea } from "../types/register";
 
 export const api = {
   // 会话 CRUD
@@ -70,4 +72,31 @@ export const api = {
 
   updateDisplayFormat: (sessionId: string, format: DisplayFormat, byteOrder: ByteOrder) =>
     invoke<SessionMeta>("update_display_format", { sessionId, format, byteOrder }),
+
+  // Slave 监听管理
+  startSlave: (sessionId: string) =>
+    invoke<SessionMeta>("start_slave", { sessionId }),
+
+  stopSlave: (sessionId: string) =>
+    invoke<void>("stop_slave", { sessionId }),
+
+  // Slave 寄存器操作
+  setSlaveRegister: (sessionId: string, area: DataArea, address: number, value: number) =>
+    invoke<void>("set_slave_register", { sessionId, area, address, value }),
+
+  setSlaveRegisters: (sessionId: string, area: DataArea, address: number, values: number[]) =>
+    invoke<void>("set_slave_registers", { sessionId, area, address, values }),
+
+  setSlaveCoil: (sessionId: string, area: DataArea, address: number, value: boolean) =>
+    invoke<void>("set_slave_coil", { sessionId, area, address, value }),
+
+  // 异常规则
+  setExceptionRule: (sessionId: string, area: DataArea, address: number, behavior: ExceptionBehavior) =>
+    invoke<void>("set_exception_rule", { sessionId, area, address, behavior }),
+
+  clearExceptionRules: (sessionId: string) =>
+    invoke<void>("clear_exception_rules", { sessionId }),
+
+  getExceptionRules: (sessionId: string) =>
+    invoke<ExceptionRule[]>("get_exception_rules", { sessionId }),
 };
